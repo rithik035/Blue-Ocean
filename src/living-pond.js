@@ -152,7 +152,7 @@ const WAVES = (() => {
 })();
 
 function addWaves(S, u, gain) {
-  const { COLS, ROWS, DX, SX, SY, HH } = S;
+  const { COLS, ROWS, DX, X0, SX, SY, HH } = S;
   SX.fill(0);
   SY.fill(0);
   HH.fill(0);
@@ -163,7 +163,7 @@ function addWaves(S, u, gain) {
     const cd = Math.cos(kx * DX), sd = Math.sin(kx * DX);
     const t = w.phase - TAU * w.turns * u;
     for (let r = 0, i = 0; r < ROWS; r++) {
-      const ph = kx * 0.5 * DX + ky * (r + 0.5) * DX + t;
+      const ph = kx * (X0 + 0.5 * DX) + ky * (r + 0.5) * DX + t;
       let s = Math.sin(ph), c = Math.cos(ph);
       for (let col = 0; col < COLS; col++, i++) {
         SX[i] += ax * c;
@@ -179,10 +179,10 @@ function addWaves(S, u, gain) {
 
 // how deep the pond is: shallow under the willow and along the edges, deep in
 // the middle and the lower half. 0 is a sandy shelf, 1 is dark water.
-function pondDepth(x, y, h) {
+function pondDepth(x, y, h, xa, xb) {
   const n = fbm(x * 2.4 + 3.1, y * 2.4 + 1.7) - 0.5;
   const shelf = smooth(0.42, 0.0, Math.hypot((x - 0.18) * 1.1, (y - 0.32) * 0.8));
-  const edge = smooth(0.1, 0.0, Math.min(x, 1 - x)) * 0.25;
+  const edge = smooth(0.1, 0.0, Math.min(x - xa, xb - x)) * 0.25;
   return clamp(0.26 + 0.4 * (y / h) + 0.48 * n - 0.5 * shelf - edge);
 }
 
@@ -203,7 +203,7 @@ function addRipples(S, b, level, origins, rings) {
 
 // one ring, `age` seconds old. `size` scales how wide, fast and long it is
 function ring(S, ox, oy, age, k, size) {
-  const { COLS, ROWS, DX, SX, SY, HH } = S;
+  const { COLS, ROWS, DX, X0, SX, SY, HH } = S;
   const R = RIPPLE.speed * size * age, W = RIPPLE.width * size;
   const A = RIPPLE.lift * k * Math.exp(-age / (RIPPLE.life * size)) * smooth(0, 0.2 * size, age);
   if (A < 0.004) return;
@@ -216,9 +216,9 @@ function ring(S, ox, oy, age, k, size) {
     const hi = Math.sqrt(Math.max(0, inner * inner - dy * dy));
     const spans = hi > DX ? [[ox - ho, ox - hi], [ox + hi, ox + ho]] : [[ox - ho, ox + ho]];
     for (const [xa, xb] of spans) {
-      const ca = Math.max(0, Math.floor(xa / DX)), cb = Math.min(COLS - 1, Math.floor(xb / DX));
+      const ca = Math.max(0, Math.floor((xa - X0) / DX)), cb = Math.min(COLS - 1, Math.floor((xb - X0) / DX));
       for (let c = ca; c <= cb; c++) {
-        const dx = (c + 0.5) * DX - ox;
+        const dx = X0 + (c + 0.5) * DX - ox;
         const d = Math.hypot(dx, dy) || 1e-6;
         const g = (d - R) / W;
         if (g < -3 || g > 3) continue;
@@ -368,7 +368,7 @@ function koiPose(k, b, u, own) {
 // koi live under the surface, so they go into their own layer; the water
 // pass lays the water over them by depth
 function drawKoi(S, k, day) {
-  const { COLS, ROWS, DX, UR, UG, UB, UV, UZ, UF, UA, SHK } = S;
+  const { COLS, ROWS, DX, X0, UR, UG, UB, UV, UZ, UF, UA, SHK } = S;
   const q = k.pose, L = k.len, W = GIRTH * L, coat = COATS[k.coat];
   let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
   for (let j = 0; j <= SEG; j++) {
@@ -378,7 +378,7 @@ function drawKoi(S, k, day) {
     y1 = Math.max(y1, q.y[j]);
   }
   const m = W * 2.8;
-  const c0 = Math.max(0, Math.floor((x0 - m) / DX)), c1 = Math.min(COLS - 1, Math.floor((x1 + m) / DX));
+  const c0 = Math.max(0, Math.floor((x0 - m - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((x1 + m - X0) / DX));
   const r0 = Math.max(0, Math.floor((y0 - m) / DX)), r1 = Math.min(ROWS - 1, Math.floor((y1 + m) / DX));
   if (c0 > c1 || r0 > r1) return;
 
@@ -403,9 +403,9 @@ function drawKoi(S, k, day) {
         xb = Math.max(xb, q.x[j]);
       }
     if (xa > xb) continue;
-    const ca = Math.max(c0, Math.floor((xa - m) / DX)), cb = Math.min(c1, Math.floor((xb + m) / DX));
+    const ca = Math.max(c0, Math.floor((xa - m - X0) / DX)), cb = Math.min(c1, Math.floor((xb + m - X0) / DX));
     for (let c = ca; c <= cb; c++) {
-      const px = (c + 0.5) * DX;
+      const px = X0 + (c + 0.5) * DX;
       let best = 1e9, bs = 0, side = 1, bj = 0, past = false;
       for (let j = 0; j < SEG; j++) {
         const ax = q.x[j], ay = q.y[j];
@@ -500,11 +500,11 @@ const PELLET = hex('#e3a45c');
 
 function drawFood(S, food, day) {
   if (!food) return;
-  const { COLS, ROWS, DX, LS, CR, CG, CB } = S;
+  const { COLS, ROWS, DX, X0, LS, CR, CG, CB } = S;
   const t = day.tint;
   for (const p of food) {
     if (!(p.a > 0)) continue;
-    const c = Math.floor(p.x / DX), r = Math.floor(p.y / DX);
+    const c = Math.floor((p.x - X0) / DX), r = Math.floor(p.y / DX);
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) continue;
     const i = r * COLS + c, L = LS[i] * 1.05;
     put(S, i, 0.95, mix(CR[i], PELLET[0] * t[0] * L, p.a), mix(CG[i], PELLET[1] * t[1] * L, p.a),
@@ -530,8 +530,8 @@ const NOTCH = 0.27; // half-angle of the slit, radians
 const BUDS = [[0.885, 0.455, 0.012], [0.755, 0.555, 0.012]];
 const BUD = { base: hex('#84283f'), lit: hex('#d47a94') };
 
-function padsAt(u, out) {
-  PADS.forEach(([x, y, r, notch, seed], i) => {
+function padsAt(u, out, defs) {
+  defs.forEach(([x, y, r, notch, seed], i) => {
     const p = out[i] || (out[i] = {});
     p.x = x + 0.004 * wob(1, u, seed * 0.13);
     p.y = y + 0.003 * wob(1, u, seed * 0.29 + 0.25);
@@ -542,14 +542,14 @@ function padsAt(u, out) {
 }
 
 function padShadows(S, pads) {
-  const { COLS, ROWS, DX, SHW } = S;
+  const { COLS, ROWS, DX, X0, SHW } = S;
   for (const p of pads) {
     const sx = p.x + 0.012, sy = p.y + 0.016, R = p.r * 1.05;
-    const c0 = Math.max(0, Math.floor((sx - R) / DX)), c1 = Math.min(COLS - 1, Math.floor((sx + R) / DX));
+    const c0 = Math.max(0, Math.floor((sx - R - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((sx + R - X0) / DX));
     const r0 = Math.max(0, Math.floor((sy - R) / DX)), r1 = Math.min(ROWS - 1, Math.floor((sy + R) / DX));
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const d = Math.hypot((c + 0.5) * DX - sx, (r + 0.5) * DX - sy);
+        const d = Math.hypot(X0 + (c + 0.5) * DX - sx, (r + 0.5) * DX - sy);
         const i = r * COLS + c;
         SHW[i] = Math.max(SHW[i], 0.45 * smooth(R, R - 2 * DX, d));
       }
@@ -557,14 +557,14 @@ function padShadows(S, pads) {
 }
 
 function drawPads(S, pads, day) {
-  const { COLS, ROWS, DX, LS } = S;
+  const { COLS, ROWS, DX, X0, OC, LS } = S;
   const { pad, padLit, padRim } = day;
   pads.forEach((p, n) => {
-    const c0 = Math.max(0, Math.floor((p.x - p.r) / DX)), c1 = Math.min(COLS - 1, Math.floor((p.x + p.r) / DX));
+    const c0 = Math.max(0, Math.floor((p.x - p.r - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((p.x + p.r - X0) / DX));
     const r0 = Math.max(0, Math.floor((p.y - p.r) / DX)), r1 = Math.min(ROWS - 1, Math.floor((p.y + p.r) / DX));
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const dx = (c + 0.5) * DX - p.x, dy = (r + 0.5) * DX - p.y;
+        const dx = X0 + (c + 0.5) * DX - p.x, dy = (r + 0.5) * DX - p.y;
         const d = Math.hypot(dx, dy);
         if (d > p.r) continue;
         const th = Math.atan2(dy, dx);
@@ -589,7 +589,7 @@ function drawPads(S, pads, day) {
           g = flow(th);
           cr = mix(cr, padRim[0], 0.6); cg = mix(cg, padRim[1], 0.6); cb = mix(cb, padRim[2], 0.6);
         } else {
-          const v = 0.3 + 0.55 * lit + 0.14 * (hash2(c * 7 + n, r * 3) - 0.5);
+          const v = 0.3 + 0.55 * lit + 0.14 * (hash2((c - OC) * 7 + n, r * 3) - 0.5);
           g = v > 0.4 ? GLYPH.SQ_L : GLYPH.SQ_M;
         }
         const L = LS[i];
@@ -599,15 +599,15 @@ function drawPads(S, pads, day) {
 }
 
 function drawBuds(S, u, day) {
-  const { COLS, ROWS, DX, LS } = S;
+  const { COLS, ROWS, DX, X0, LS } = S;
   const t = day.tint;
   for (const [bx, by, br] of BUDS) {
     const x = bx + 0.002 * wob(1, u, bx), y = by + 0.002 * wob(1, u, by);
-    const c0 = Math.max(0, Math.floor((x - br) / DX)), c1 = Math.min(COLS - 1, Math.floor((x + br) / DX));
+    const c0 = Math.max(0, Math.floor((x - br - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((x + br - X0) / DX));
     const r0 = Math.max(0, Math.floor((y - br) / DX)), r1 = Math.min(ROWS - 1, Math.floor((y + br) / DX));
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
-        const dx = (c + 0.5) * DX - x, dy = (r + 0.5) * DX - y;
+        const dx = X0 + (c + 0.5) * DX - x, dy = (r + 0.5) * DX - y;
         const d = Math.hypot(dx, dy);
         if (d > br + DX * 0.35) continue;
         const i = r * COLS + c;
@@ -703,21 +703,21 @@ function petalColor(w, t, edge, dark, out) {
 const PC = [0, 0, 0];
 
 function drawFlower(S, f, b, day, skip, perch, dip) {
-  const { COLS, ROWS, DX, LS } = S;
+  const { COLS, ROWS, DX, X0, OC, LS } = S;
   const bloom = bloomAt(f, b), open = openness(day) * bloom, t = day.tint;
   const heart = HEART.r * f.size * open * smooth(0.5, 0.9, bloom); // a bud hides its heart
   const shut = 0.3 * (1 - bloom); // closed petals show their darker backs
   const R = f.size * 1.02;
-  const c0 = Math.max(0, Math.floor((f.x - R) / DX)), c1 = Math.min(COLS - 1, Math.floor((f.x + R) / DX));
+  const c0 = Math.max(0, Math.floor((f.x - R - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((f.x + R - X0) / DX));
   const r0 = Math.max(0, Math.floor((f.y - R) / DX)), r1 = Math.min(ROWS - 1, Math.floor((f.y + R) / DX));
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
-      const dx = (c + 0.5) * DX - f.x, dy = (r + 0.5) * DX - f.y;
+      const dx = X0 + (c + 0.5) * DX - f.x, dy = (r + 0.5) * DX - f.y;
       const d = Math.hypot(dx, dy);
       const i = r * COLS + c;
       const L0 = LS[i] * 1.08;
       if (d < heart) {
-        const speck = hash2(c * 13, r * 17) > 0.55;
+        const speck = hash2((c - OC) * 13, r * 17) > 0.55;
         const col = speck ? HEART.seed : HEART.gold;
         put(S, i, 2.5, col[0] * t[0] * L0, col[1] * t[1] * L0, col[2] * t[2] * L0, speck ? GLYPH.DOT_M : GLYPH.SQ_M);
         continue;
@@ -808,7 +808,7 @@ function petalAt(S, b) {
 
 function drawLoosePetal(S, b, day) {
   if (b < PETAL.loose || b >= PETAL.gone) return;
-  const { COLS, ROWS, DX, LS, CR, CG, CB } = S;
+  const { COLS, ROWS, DX, X0, LS, CR, CG, CB } = S;
   const f = FLOWERS[PETAL.flower];
   const p = petalAt(S, b);
   const L = f.size * WHORLS[0].len * openness(day) * (1 - 0.1 * (1 - p.air));
@@ -816,12 +816,12 @@ function drawLoosePetal(S, b, day) {
   // the petal is drawn around its middle, so place its base half a length back
   const bx = p.x - Math.cos(p.rot) * L * 0.5, by = p.y - Math.sin(p.rot) * L * 0.5;
   const R = L * 0.6;
-  const c0 = Math.max(0, Math.floor((p.x - R) / DX)), c1 = Math.min(COLS - 1, Math.floor((p.x + R) / DX));
+  const c0 = Math.max(0, Math.floor((p.x - R - X0) / DX)), c1 = Math.min(COLS - 1, Math.floor((p.x + R - X0) / DX));
   const r0 = Math.max(0, Math.floor((p.y - R) / DX)), r1 = Math.min(ROWS - 1, Math.floor((p.y + R) / DX));
   const t = day.tint;
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
-      const tt = onPetal((c + 0.5) * DX - bx, (r + 0.5) * DX - by, p.rot, L, WHORLS[0].wid, HIT);
+      const tt = onPetal(X0 + (c + 0.5) * DX - bx, (r + 0.5) * DX - by, p.rot, L, WHORLS[0].wid, HIT);
       if (tt < 0) continue;
       const i = r * COLS + c;
       petalColor(0, tt, HIT.edge, 0.05, PC);
@@ -889,11 +889,11 @@ function dragonflyAt(S, b, u) {
 
 function drawDragonfly(S, fly, day) {
   if (!fly) return;
-  const { COLS, ROWS, DX, LS, CR, CG, CB } = S;
+  const { COLS, ROWS, DX, X0, LS, CR, CG, CB } = S;
   const D = DRAGONFLY, C = D.colors, t = day.tint;
   const hx = Math.cos(fly.heading), hy = Math.sin(fly.heading);
   const plot = (x, y, z, col, glyph, alpha = 1) => {
-    const c = Math.floor(x / DX), r = Math.floor(y / DX);
+    const c = Math.floor((x - X0) / DX), r = Math.floor(y / DX);
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return;
     const i = r * COLS + c, L = Math.max(0.75, LS[i]) * 1.1;
     put(S, i, z, mix(CR[i], col[0] * t[0] * L, alpha), mix(CG[i], col[1] * t[1] * L, alpha),
@@ -938,8 +938,9 @@ const WILLOW = (() => {
 })();
 const CROWN = { base: 0.012, lean: 0.04, ragged: 0.016 };
 
+// out in the ocean the crown runs on along the top, no deeper than at the tree
 const crownAt = (x, u) =>
-  CROWN.base + CROWN.lean * Math.pow(1 - x, 2) + CROWN.ragged * noise(x * 14, 2) + 0.004 * wob(1, u, x);
+  CROWN.base + CROWN.lean * Math.min(1, Math.pow(1 - x, 2)) + CROWN.ragged * noise(x * 14, 2) + 0.004 * wob(1, u, x);
 
 // strand points for this frame: [x, y, slope] runs from the crown down
 function strandsAt(u, out) {
@@ -958,9 +959,9 @@ function strandsAt(u, out) {
 }
 
 function willowShadows(S, strands, u) {
-  const { COLS, ROWS, DX, SHA } = S;
+  const { COLS, ROWS, DX, X0, SHA } = S;
   const mark = (x, y, v) => {
-    const c = Math.floor(x / DX), r = Math.floor(y / DX);
+    const c = Math.floor((x - X0) / DX), r = Math.floor(y / DX);
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return;
     const i = r * COLS + c;
     SHA[i] = Math.max(SHA[i], v);
@@ -972,7 +973,7 @@ function willowShadows(S, strands, u) {
     }
   // the crown shades a band of water below it
   for (let c = 0; c < COLS; c++) {
-    const x = (c + 0.5) * DX, edge = crownAt(x, u) + 0.03;
+    const x = X0 + (c + 0.5) * DX, edge = crownAt(x, u) + 0.03;
     for (let r = 0; r < ROWS && r * DX < edge + 0.03; r++) {
       const i = r * COLS + c;
       SHA[i] = Math.max(SHA[i], 0.35 * smooth(edge + 0.03, edge - 0.01, (r + 0.5) * DX));
@@ -981,11 +982,11 @@ function willowShadows(S, strands, u) {
 }
 
 function drawWillow(S, strands, u, day) {
-  const { COLS, ROWS, DX, LS, CR, CG, CB } = S;
+  const { COLS, ROWS, DX, X0, OC, LS, CR, CG, CB } = S;
   const w = day.willow, sun = day.sun;
   // strands are thin and let a little of the water through
   const plotRGB = (x, y, z, kr, kg, kb, g, a = 0.82) => {
-    const c = Math.floor(x / DX), r = Math.floor(y / DX);
+    const c = Math.floor((x - X0) / DX), r = Math.floor(y / DX);
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return;
     const i = r * COLS + c, L = 0.8 + 0.6 * LS[i];
     put(S, i, z, mix(CR[i], w[0] * L * kr, a), mix(CG[i], w[1] * L * kg, a), mix(CB[i], w[2] * L * kb, a), g);
@@ -1008,11 +1009,11 @@ function drawWillow(S, strands, u, day) {
   // the crown: a curtain of stems hung with leaves that catch the sun at the
   // edge, deeper inside
   for (let c = 0; c < COLS; c++) {
-    const x = (c + 0.5) * DX, edge = crownAt(x, u);
+    const x = X0 + (c + 0.5) * DX, edge = crownAt(x, u), cw = c - OC;
     for (let r = 0; r < ROWS && r * DX < edge; r++) {
       const y = (r + 0.5) * DX;
-      const n = noise(c * 0.45, r * 0.6 + 7), h = hash2(c * 3, r * 11);
-      const speck = hash2(c * 5 + Math.floor(u * 40), r * 9) > 0.94 && sun > 0.5;
+      const n = noise(cw * 0.45, r * 0.6 + 7), h = hash2(cw * 3, r * 11);
+      const speck = hash2(cw * 5 + Math.floor(u * 40), r * 9) > 0.94 && sun > 0.5;
       const k = (0.5 + 0.6 * n) * (0.8 + 0.35 * smooth(edge - 0.04, edge, y)) * (speck ? 1.5 : 1);
       if (speck) plot(x, y, 5, k, GLYPH.DOT_M, 1);
       else if (n > 0.55 || h > 0.8) plot(x, y, 5, k, flow(leafAngle(h > 0.5 ? 1 : -1, h)), 1);
@@ -1054,22 +1055,23 @@ function prepareRays(u) {
   }
 }
 
-function raysAt(x, y) {
+// `fade` is the fall-off for this y, so a row can work it out once
+function raysAt(x, y, fade = Math.exp(-1.05 * y)) {
   const f = ((x * 0.87 - y * 0.49 - RAY_W0) / (RAY_W1 - RAY_W0)) * RAY_N;
   const n = f < 0 ? 0 : f > RAY_N ? RAY_N : f | 0;
-  return RAY_TABLE[n] * Math.exp(-1.05 * y);
+  return RAY_TABLE[n] * fade;
 }
 
 function shade(S, u, day, level) {
-  const { COLS, ROWS, DX, SX, SY, HH, DEPTH, FLOOR, SHW, SHA, SHK, LS, UR, UG, UB, UV, UF, UA, CR, CG, CB, Z, GL } = S;
+  const { COLS, ROWS, DX, X0, OC, CC, SX, SY, HH, DEPTH, FLOOR, SHW, SHA, SHK, LS, UR, UG, UB, UV, UF, UA, CR, CG, CB, Z, GL } = S;
   const { deep, mid, shallow, floor, hi, ray } = day;
   const glintGate = 0.68 - 0.12 * level;
   const tw = Math.floor(u * 240); // glints twinkle twelve times a second
   prepareRays(u);
   for (let r = 0, i = 0; r < ROWS; r++) {
-    const y = (r + 0.5) * DX;
+    const y = (r + 0.5) * DX, fade = Math.exp(-1.05 * y);
     for (let c = 0; c < COLS; c++, i++) {
-      const x = (c + 0.5) * DX;
+      const x = X0 + (c + 0.5) * DX;
       const sx = SX[i], sy = SY[i];
       const inv = 1 / Math.sqrt(sx * sx + sy * sy + 1);
       const nl = (-sx * SUN.x - sy * SUN.y + SUN.z) * inv - SUN.z;
@@ -1105,7 +1107,7 @@ function shade(S, u, day, level) {
       }
 
       // light: sun on the slopes, shadows, rays
-      const rays = raysAt(x, y) * day.rays;
+      const rays = raysAt(x, y, fade) * day.rays;
       const shW = Math.min(1, SHW[i] + SHK[i] * (0.35 + 0.65 * fv)), shA = SHA[i];
       const open = (1 - 0.5 * shW) * (1 - 0.45 * shA);
       const lit = day.amb + day.sun * (0.55 + 1.8 * nl) * open + rays * 0.45 * (1 - 0.6 * shA);
@@ -1119,7 +1121,7 @@ function shade(S, u, day, level) {
 
       // how much ink: wave texture, caustics and rays. mid-tones on a steep
       // slope become strokes along the crest, so the water reads as flowing
-      let v = 0.32 + 2.3 * nl + 10 * HH[i] + 0.7 * caustic * fv + 0.35 * rays - 0.25 * shW + 0.12 * (hash2(c, r) - 0.5);
+      let v = 0.32 + 2.3 * nl + 10 * HH[i] + 0.7 * caustic * fv + 0.35 * rays - 0.25 * shW + 0.12 * (hash2(c - OC, r) - 0.5);
       let g;
       if (kv > 0) {
         // a koi reads as round dots, its fins as dashes along the fin
@@ -1133,7 +1135,7 @@ function shade(S, u, day, level) {
       // ride the rays and the shallows
       let n2 = nh * nh; n2 *= n2; n2 *= n2; n2 *= n2; n2 *= n2; // nh^32
       const spec = n2 * n2 * day.glint * (1 - shW) * (1 - 0.7 * shA) * clamp(0.3 + 1.1 * rays + 0.3 * fv);
-      if (spec > glintGate && hash2(i, tw) > 0.35) {
+      if (spec > glintGate && hash2(r * CC + c - OC, tw) > 0.35) {
         const k = clamp((spec - glintGate) * 4 + 0.5);
         cr = mix(cr, hi[0] * 1.25, k); cg = mix(cg, hi[1] * 1.25, k); cb = mix(cb, hi[2] * 1.25, k);
         g = k > 0.85 ? GLYPH.STAR : k > 0.6 ? GLYPH.PLUS : GLYPH.SQ_L;
@@ -1146,30 +1148,77 @@ function shade(S, u, day, level) {
   }
 }
 
+// ── the ocean ─────────────────────────────────────────────────────────────
+// fullscreen opens the pond out into an ocean. the pond stays as it is, in
+// the middle, and the water runs on to the edges of the screen: wider than
+// the pond to both sides, or on down below it on a tall screen.
+
+// the open water out there gets lily pads of its own, in loose clumps that
+// keep clear of the pond's pads
+function oceanPads(x0, x1, h0, h) {
+  const zones = [];
+  if (x0 < -0.08) zones.push([x0, -0.03, 0, h], [1.03, x1, 0, h]);
+  if (h > h0 + 0.08) zones.push([Math.max(x0, -0.03), Math.min(x1, 1.03), h0 + 0.03, h]);
+  const r = rng(29), all = PADS.slice(), out = [];
+  for (const [xa, xb, ya, yb] of zones) {
+    const clumps = Math.max(1, Math.round(((xb - xa) * (yb - ya)) / 0.35));
+    for (let n = 0; n < clumps; n++) {
+      const cx = mix(xa + 0.06, xb - 0.06, r()), cy = mix(ya + 0.12, yb - 0.08, r());
+      const want = 2 + Math.floor(r() * 3);
+      for (let m = 0, tries = 0; m < want && tries < 30; tries++) {
+        const rad = 0.05 + 0.04 * r(), a = r() * TAU, dist = m || tries ? 0.08 + 0.1 * r() : 0;
+        const x = cx + Math.cos(a) * dist, y = cy + Math.sin(a) * dist;
+        if (x < xa || x > xb || y < ya || y > yb) continue;
+        if (all.some(([px, py, pr]) => Math.hypot(x - px, y - py) < pr + rad + 0.012)) continue;
+        const pad = [x, y, rad, r() * TAU, 15 + all.length];
+        all.push(pad);
+        out.push(pad);
+        m++;
+      }
+    }
+  }
+  return out;
+}
+
+// and the koi swim all of it: each path is stretched from the pond's middle
+// out to the ocean's edges. the keys keep their bars, so the loop and its
+// timing stay the same
+function oceanPaths(x0, x1, h0, h) {
+  if (x0 > -1e-9 && h <= h0 + 1e-9) return null;
+  const sx = x1 - x0, sy = h / h0, mx = (x0 + x1) / 2;
+  return ([b, x, y, d]) => [b, mx + (x - 0.5) * sx, y * sy, d];
+}
+
 // ── the frame ─────────────────────────────────────────────────────────────
 // one call per frame: work out where everything is at this bar, lay down
 // shadows and koi, light the water, then put the surface things on top in
 // order: food, petal, pads, buds, lotus, dragonfly, willow.
-export function createPond(COLS, ROWS) {
-  const N = COLS * ROWS, DX = 1 / COLS, HGT = ROWS * DX;
+//
+// `core` is the pond's own grid. a bigger grid is the ocean: the pond sits in
+// its middle on the same cells, top edge on top edge (see the ocean section).
+export function createPond(COLS, ROWS, { core = [COLS, ROWS] } = {}) {
+  const N = COLS * ROWS, CC = core[0], DX = 1 / CC, HGT = ROWS * DX;
+  const OC = Math.round((COLS - CC) / 2), X0 = -OC * DX, X1 = X0 + COLS * DX; // the water runs from X0 to X1
   const F = () => new Float32Array(N);
   const S = {
-    COLS, ROWS, N, DX, HGT,
+    COLS, ROWS, N, DX, HGT, CC, OC, X0,
     SX: F(), SY: F(), HH: F(), DEPTH: F(), FLOOR: F(), SHW: F(), SHA: F(), SHK: F(), LS: F(),
     UR: F(), UG: F(), UB: F(), UV: F(), UZ: F(), UA: F(), UF: new Uint8Array(N),
     CR: F(), CG: F(), CB: F(), Z: F(), GL: new Uint8Array(N),
     OUT: new Uint8Array(N * 4),
     pads: [], strands: [], sim: { ok: false },
+    padDefs: PADS.concat(oceanPads(X0, X1, core[1] * DX, HGT)),
   };
   for (let r = 0, i = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++, i++) {
-      const x = (c + 0.5) * DX, y = (r + 0.5) * DX;
-      S.DEPTH[i] = pondDepth(x, y, HGT);
-      S.FLOOR[i] = 0.78 + 0.4 * (noise(x * 38, y * 38) - 0.5) + 0.2 * (hash2(c, r) - 0.5);
+      const x = X0 + (c + 0.5) * DX, y = (r + 0.5) * DX;
+      S.DEPTH[i] = pondDepth(x, y, HGT, X0, X1);
+      S.FLOOR[i] = 0.78 + 0.4 * (noise(x * 38, y * 38) - 0.5) + 0.2 * (hash2(c - OC, r) - 0.5);
     }
 
+  const stretch = oceanPaths(X0, X1, core[1] * DX, HGT);
   for (const k of KOI) {
-    k.path = buildPath(k.keys);
+    k.path = buildPath(stretch ? k.keys.map(stretch) : k.keys);
     const A = () => new Float32Array(SEG + 1);
     k.pose = { bx: A(), by: A(), x: A(), y: A(), tx: A(), ty: A(), d: A(), vx: 0, vy: 0, flap: 0, phase: 0, wag: 0 };
   }
@@ -1198,7 +1247,7 @@ export function createPond(COLS, ROWS) {
     sampleDay(b, day);
 
     for (const k of KOI) koiPose(k, b, u, fx.own);
-    padsAt(u, S.pads);
+    padsAt(u, S.pads, S.padDefs);
     strandsAt(u, S.strands);
 
     S.SHW.fill(0); S.SHA.fill(0); S.SHK.fill(0);
@@ -1232,5 +1281,6 @@ export function createPond(COLS, ROWS) {
     return OUT;
   }
 
-  return { cols: COLS, rows: ROWS, koi: KOI, render };
+  // x0 and width place the grid in pond units; the pond itself is 0 to 1 across
+  return { cols: COLS, rows: ROWS, koi: KOI, render, x0: X0, width: X1 - X0, height: HGT };
 }

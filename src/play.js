@@ -3,7 +3,7 @@
 //   click or tap the water    it swims there and circles the spot
 //   drag on the water         it follows you
 //   W A S D, or ↑ ↓           steer it. while it is yours, ← → steer too
-//   Esc                       let it go back to its own path
+//   H, or Esc                 let it go back to its own path
 // and for every koi:
 //   double-click, or E        scatter food. they all come up for it, and
 //                             each bite gets a "Yummy!"
@@ -35,17 +35,21 @@ const KEYS = {
 };
 
 export function createPlay({ pond, canvas }) {
-  const HGT = pond.rows / pond.cols;
+  // the water runs from XA to XB across and 0 to HGT down, in pond units; in
+  // the ocean that is wider (or taller) than the pond's own 0 to 1
+  let XA = 0, XB = 1, HGT = 1;
   const koi = pond.koi;
   const mine = koi.find((k) => k.coat === 'kohaku') ?? koi[0];
 
-  // words and hearts float in a layer over the pond; it never takes a click
+  // words and hearts float in a layer over the water; it never takes a click.
+  // `--u` is one hundredth of the pond's width on screen, so they keep their
+  // size in the ocean too
   const layer = document.createElement('div');
   layer.id = 'play';
   layer.setAttribute('aria-hidden', 'true');
-  layer.style.aspectRatio = `${pond.cols} / ${pond.rows}`;
   canvas.after(layer);
   canvas.style.touchAction = 'none';
+  const box = { w: 0, h: 0, t: 0, l: 0, unit: 0 };
 
   const food = [];
   const rings = [];
@@ -171,8 +175,8 @@ export function createPlay({ pond, canvas }) {
     if (you.quiet > SWIM.idle) you.hold = false; // left alone, it swims home
     const [kx, ky] = keyDir();
     if (kx || ky) {
-      swim(s, k, clamp(s.x + kx * 0.3, 0.03, 0.97), clamp(s.y + ky * 0.3, 0.04, HGT - 0.03), SWIM.you, false);
-      you.tx = clamp(s.x + kx * 0.05, 0.03, 0.97);
+      swim(s, k, clamp(s.x + kx * 0.3, XA + 0.03, XB - 0.03), clamp(s.y + ky * 0.3, 0.04, HGT - 0.03), SWIM.you, false);
+      you.tx = clamp(s.x + kx * 0.05, XA + 0.03, XB - 0.03);
       you.ty = clamp(s.y + ky * 0.05, 0.04, HGT - 0.03);
       you.still = 0;
       you.circling = false;
@@ -188,11 +192,14 @@ export function createPlay({ pond, canvas }) {
     if (you.circling) {
       you.orbit += (you.spin * SWIM.circle * dt) / R;
       const a = you.orbit + you.spin * 0.5;
-      const cx = clamp(you.tx + Math.cos(a) * R, 0.02, 0.98), cy = clamp(you.ty + Math.sin(a) * R, 0.03, HGT - 0.02);
+      const cx = clamp(you.tx + Math.cos(a) * R, XA + 0.02, XB - 0.02), cy = clamp(you.ty + Math.sin(a) * R, 0.03, HGT - 0.02);
       swim(s, k, cx, cy, SWIM.circle, false);
-    } else swim(s, k, you.tx, you.ty, SWIM.you, true);
+    } else swim(s, k, you.tx, you.ty, SWIM.you * far(Math.hypot(you.tx - s.x, you.ty - s.y)), true);
     return 0.07;
   }
+
+  // a long way to go: up to 60% faster, so crossing the ocean takes no age
+  const far = (d) => 1 + 0.6 * clamp((d - 0.5) / 0.8);
 
   // the nearest pellet; it rises to the surface as it gets close
   function seekFood(s, k) {
@@ -204,7 +211,7 @@ export function createPlay({ pond, canvas }) {
         best = p;
       }
     }
-    if (best) swim(s, k, best.x, best.y, SWIM.food, true);
+    if (best) swim(s, k, best.x, best.y, SWIM.food * far(bd), true);
     return bd < 0.3 ? 0.05 : 0.2;
   }
 
@@ -252,19 +259,33 @@ export function createPlay({ pond, canvas }) {
       p.y += cy * FOOD.drift * dt;
       const life = p.t - p.fall;
       p.a = Math.min(1, life / 0.15) * clamp((FOOD.life + FOOD.sink - life) / FOOD.sink);
-      const out = p.x < -0.05 || p.x > 1.05 || p.y < -0.05 || p.y > HGT + 0.05;
+      const out = p.x < XA - 0.05 || p.x > XB + 0.05 || p.y < -0.05 || p.y > HGT + 0.05;
       if (out || life > FOOD.life + FOOD.sink) food.splice(n, 1);
     }
     for (let n = rings.length - 1; n >= 0; n--) if ((rings[n].age += dt) > 6) rings.splice(n, 1);
   }
 
+  // the layer sits right over the canvas, whatever size the water is
+  function fit() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, t = canvas.offsetTop, l = canvas.offsetLeft;
+    if (w === box.w && h === box.h && t === box.t && l === box.l) return;
+    Object.assign(box, { w, h, t, l, unit: w / (XB - XA) });
+    Object.assign(layer.style, { width: `${w}px`, height: `${h}px`, top: `${t}px`, left: `${l}px` });
+    layer.style.setProperty('--u', `${(box.unit / 100).toFixed(3)}px`);
+  }
+
+  // pond units to pixels in the layer
+  const sx = (x) => (x - XA) * box.unit;
+  const sy = (y) => y * box.unit;
+
   // words follow the koi that said them, then fade and go
   function after() {
-    const W = canvas.clientWidth, now = performance.now();
+    fit();
+    const now = performance.now();
     for (const [k, s] of fish) {
       const el = s.say;
       if (!el) continue;
-      place(el, k, W);
+      place(el, k);
       if (now > s.sayUntil + 350) {
         el.remove();
         s.say = null;
@@ -272,10 +293,11 @@ export function createPlay({ pond, canvas }) {
     }
   }
 
-  function place(el, k, W) {
-    const x = clamp(k.pose.x[0], 0.12, 0.88), y = Math.max(0.09, k.pose.y[0] - 0.03);
-    el.style.left = `${(x * W).toFixed(1)}px`;
-    el.style.top = `${(y * W).toFixed(1)}px`;
+  // above the koi's head, kept on screen
+  function place(el, k) {
+    const u = box.unit / 100;
+    el.style.left = `${clamp(sx(k.pose.x[0]), 12 * u, box.w - 12 * u).toFixed(1)}px`;
+    el.style.top = `${clamp(sy(k.pose.y[0] - 0.03), 9 * u, box.h).toFixed(1)}px`;
   }
 
   // a word stays up while the bites keep coming, with a little bump for each
@@ -286,7 +308,7 @@ export function createPlay({ pond, canvas }) {
       el = s.say = document.createElement('div');
       el.className = 'say';
       layer.append(el);
-      place(el, k, canvas.clientWidth);
+      place(el, k);
       void el.offsetWidth; // start small and clear, then grow in
     }
     el.textContent = text;
@@ -298,14 +320,14 @@ export function createPlay({ pond, canvas }) {
   }
 
   function hearts(x, y, n) {
-    const W = canvas.clientWidth;
+    const u = box.unit / 100;
     for (let i = 0; i < n && layer.childElementCount < 80; i++) {
       const el = document.createElement('span');
       el.className = 'love';
       el.textContent = '♥';
-      el.style.left = `${((x + (Math.random() - 0.5) * 0.03) * W).toFixed(1)}px`;
-      el.style.top = `${((y - 0.012) * W).toFixed(1)}px`;
-      el.style.setProperty('--dx', `${((Math.random() - 0.5) * 7).toFixed(2)}cqw`);
+      el.style.left = `${sx(x + (Math.random() - 0.5) * 0.03).toFixed(1)}px`;
+      el.style.top = `${sy(y - 0.012).toFixed(1)}px`;
+      el.style.setProperty('--dx', `${((Math.random() - 0.5) * 7 * u).toFixed(2)}px`);
       el.style.setProperty('--s', (0.75 + Math.random() * 0.6).toFixed(2));
       el.style.animationDelay = `${i * 90}ms`;
       el.addEventListener('animationend', () => el.remove());
@@ -346,7 +368,7 @@ export function createPlay({ pond, canvas }) {
 
   function take(x, y) {
     you.hold = true;
-    you.tx = clamp(x, 0.03, 0.97);
+    you.tx = clamp(x, XA + 0.03, XB - 0.03);
     you.ty = clamp(y, 0.04, HGT - 0.03);
     you.still = 0;
     you.quiet = 0;
@@ -354,7 +376,7 @@ export function createPlay({ pond, canvas }) {
   }
 
   function feed(x, y) {
-    x = clamp(x, 0.03, 0.97);
+    x = clamp(x, XA + 0.03, XB - 0.03);
     y = clamp(y, 0.04, HGT - 0.03);
     for (let n = 0; n < FOOD.count && food.length < FOOD.max; n++) {
       const a = Math.random() * TAU, r = FOOD.spread * Math.sqrt(Math.random());
@@ -371,6 +393,20 @@ export function createPlay({ pond, canvas }) {
     else feed(0.3 + 0.3 * Math.random(), 0.5 + 0.3 * Math.random());
   }
 
+  // a new stretch of water: the pond, or the ocean around it. your koi's
+  // spot and the food are kept on it; the koi swim back into view by themselves
+  function setPond(p) {
+    XA = p.x0;
+    XB = p.x0 + p.width;
+    HGT = p.height;
+    you.tx = clamp(you.tx, XA + 0.03, XB - 0.03);
+    you.ty = clamp(you.ty, 0.04, HGT - 0.03);
+    you.circling = false;
+    for (let n = food.length - 1; n >= 0; n--) if (food[n].x < XA || food[n].x > XB || food[n].y > HGT) food.splice(n, 1);
+    box.w = 0; // fit the layer again
+    fit();
+  }
+
   const seen = { x: 0, y: 0, at: -1e9 };
   const hover = { x: 0, y: 0, k: null, travel: 0 };
   let tap = { at: -1e9, x: 0, y: 0 };
@@ -378,7 +414,7 @@ export function createPlay({ pond, canvas }) {
 
   function toPond(e) {
     const r = canvas.getBoundingClientRect();
-    const p = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.width };
+    const p = { x: XA + ((e.clientX - r.left) / r.width) * (XB - XA), y: ((e.clientY - r.top) / r.height) * HGT };
     Object.assign(seen, p, { at: performance.now() });
     return p;
   }
@@ -460,7 +496,8 @@ export function createPlay({ pond, canvas }) {
       if (!e.repeat) feedNear();
       return true;
     }
-    if (e.code === 'Escape' && you.hold) {
+    // H (or Esc) lets it go home; in fullscreen the browser keeps Esc for itself
+    if ((e.code === 'KeyH' || e.code === 'Escape') && you.hold) {
       you.hold = false;
       you.keys.clear();
       return true;
@@ -470,5 +507,6 @@ export function createPlay({ pond, canvas }) {
 
   const release = () => you.keys.clear();
 
-  return { fx, step, after, key, release, stats, debug: { fish, you, food, rings, mine, take, feed, pet, fishAt, stats } };
+  setPond(pond);
+  return { fx, step, after, key, release, setPond, stats, debug: { fish, you, food, rings, mine, take, feed, pet, fishAt, stats } };
 }
