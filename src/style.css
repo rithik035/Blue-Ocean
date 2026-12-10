@@ -1,0 +1,221 @@
+:root {
+  color-scheme: dark;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #050607;
+  overflow: hidden;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+#frame {
+  position: relative;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  aspect-ratio: 9 / 16;
+  display: flex;
+  flex-direction: column;
+  background: #0d0e10;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+#pond {
+  display: block;
+  width: 100%;
+  flex: none;
+}
+
+/* ── code panel ─────────────────────────────────────────── */
+#editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0d0e10;
+  font-family: var(--mono);
+  border-top: 1px solid #1c1e22;
+}
+
+#editor .tabs {
+  flex: none;
+  height: 5.2cqw;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: #131417;
+  border-bottom: 1px solid #1c1e22;
+}
+
+#editor .tab {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 0 3.2cqw 0 2.4cqw;
+  background: #0d0e10;
+  color: #d5d8dd;
+  font-size: 2.2cqw;
+}
+
+#editor .tab .dot {
+  font-size: 1.5cqw;
+  color: #c9ccd1;
+}
+
+#editor .label {
+  display: flex;
+  align-items: center;
+  padding-right: 2.6cqw;
+  color: #6c727c;
+  font-size: 1.9cqw;
+  letter-spacing: 0.02em;
+}
+
+#editor .view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 2.35cqw;
+  line-height: 1.5;
+}
+
+#editor .lines {
+  will-change: transform;
+}
+
+#editor .ln {
+  display: flex;
+  white-space: pre;
+  color: #c8ccd2;
+}
+
+#editor .ln.cur {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+#editor .no {
+  flex: none;
+  width: 8cqw;
+  padding-right: 2.6cqw;
+  text-align: right;
+  color: #474c55;
+}
+
+#editor .ln.cur .no {
+  color: #c9ccd1;
+}
+
+#editor .tc { color: #7a808a; }
+#editor .ts { color: #a9c98a; }
+#editor .tn { color: #e3c08d; }
+#editor .tk { color: #9fb1d9; }
+#editor .tb { color: #6fc3b5; }
+#editor .tu { color: #e0e3e8; }
+#editor .tf { color: #b7c7f0; }
+
+/* ── start overlay ──────────────────────────────────────── */
+#start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  border: 0;
+  padding: 0;
+  background: rgba(4, 8, 10, 0.35);
+  color: #e8ecef;
+  font-family: var(--mono);
+  cursor: pointer;
+  transition: opacity 0.8s ease;
+}
+
+#start .play {
+  padding: 2.2cqw 4.4cqw;
+  border-radius: 99px;
+  background: rgba(8, 14, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 3cqw;
+}
+
+#start .song {
+  font-size: 2.2cqw;
+  color: #aab3ba;
+}
+
+#start.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#frame.idle {
+  cursor: none;
+}
+
+/* ── play: words and hearts over the pond ───────────────── */
+#play {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--mono);
+}
+
+#play .say {
+  position: absolute;
+  translate: -50% -100%;
+  transform-origin: 50% 100%;
+  padding: 0.9cqw 2.4cqw;
+  border-radius: 99px;
+  background: rgba(8, 14, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #fff3d6;
+  font-size: 2.8cqw;
+  white-space: nowrap;
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 0.22s ease-out, scale 0.3s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+#play .say.on {
+  opacity: 1;
+  scale: 1;
+}
+
+#play .say.bump {
+  animation: bump 0.32s ease-out;
+}
+
+@keyframes bump {
+  40% { transform: scale(1.12); }
+}
+
+#play .love {
+  position: absolute;
+  translate: -50% -50%;
+  color: #ff8fb8;
+  font-size: calc(4cqw * var(--s, 1));
+  line-height: 1;
+  text-shadow: 0 0 1.4cqw rgba(255, 105, 160, 0.6);
+  opacity: 0;
+  animation: love 1.7s ease-out forwards;
+}
+
+@keyframes love {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
+  15% { opacity: 1; transform: translate(calc(var(--dx, 0px) * 0.2), -1.5cqw) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), -11cqw) scale(0.9); }
+}
