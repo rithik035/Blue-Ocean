@@ -14,7 +14,7 @@ const canvas = document.getElementById('pond');
 const startButton = document.getElementById('start');
 canvas.style.aspectRatio = `${COLS} / ${ROWS}`;
 
-const pond = createPond(COLS, ROWS);
+let pond = createPond(COLS, ROWS);
 const renderer = createRenderer(canvas, COLS, ROWS);
 const play = createPlay({ pond, canvas });
 const editor = createEditor(document.getElementById('editor'), source, SCRIPT, {
@@ -148,8 +148,9 @@ window.addEventListener('keydown', (e) => {
     else if (audio.paused) audio.play();
     else audio.pause();
   } else if (e.code === 'KeyF') {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else frame.requestFullscreen?.();
+    toggleOcean();
+  } else if (e.code === 'Escape' && ocean) {
+    toggleOcean(); // only reached without real fullscreen; with it, the browser leaves on Esc
   } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
     const step = e.code === 'ArrowRight' ? 5 : -5;
     if (songMissing) songTime = Math.max(0, songTime + step);
@@ -158,6 +159,65 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => play.key(e, false));
 window.addEventListener('blur', () => play.release());
+
+// ── ocean ──────────────────────────────────────────────────────────────────
+// F opens the pond out into an ocean that fills the screen, and F or Esc
+// brings it back. the ocean's cells are the pond's size, there are just more
+// of them; the pond keeps its place in the middle, and the code steps aside
+let ocean = false;
+let grid = [COLS, ROWS];
+
+function oceanGrid() {
+  const w = frame.clientWidth, h = frame.clientHeight;
+  if (!w || !h) return [COLS, ROWS];
+  if (w / h >= COLS / ROWS) {
+    // wider than the pond: the same rows, and as many more columns each side
+    const side = Math.max(0, Math.round((ROWS * (w / h) - COLS) / 2));
+    return [COLS + 2 * Math.min(side, 190), ROWS];
+  }
+  // taller: the same columns, and more rows below
+  return [COLS, Math.min(480, Math.max(ROWS, Math.round(COLS * (h / w))))];
+}
+
+function layout() {
+  const next = ocean ? oceanGrid() : [COLS, ROWS];
+  if (next[0] === grid[0] && next[1] === grid[1]) return;
+  grid = next;
+  pond = createPond(grid[0], grid[1], { core: [COLS, ROWS] });
+  renderer.setGrid(grid[0], grid[1]);
+  play.setPond(pond);
+}
+
+function setOcean(on) {
+  if (on === ocean) return;
+  ocean = on;
+  frame.classList.toggle('ocean', on);
+  canvas.style.aspectRatio = on ? 'auto' : `${COLS} / ${ROWS}`;
+  layout();
+}
+
+function toggleOcean() {
+  if (!ocean) {
+    setOcean(true);
+    // real fullscreen where the browser allows it; the ocean fills the window either way
+    const asked = frame.requestFullscreen?.();
+    asked?.catch?.(() => {});
+  } else {
+    setOcean(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) setOcean(false);
+  else layout();
+});
+
+let settle = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(settle);
+  settle = setTimeout(layout, 120);
+});
 
 // hide the cursor when it rests on the pond
 let idle = 0;
@@ -171,6 +231,8 @@ window.addEventListener('pointermove', () => {
 if (import.meta.env.DEV) {
   window.__pond = {
     play: play.debug,
+    ocean: (on = true) => setOcean(on),
+    grid: () => grid.slice(),
     show(seconds) {
       frozen = seconds;
       draw(seconds, 0, performance.now(), true);

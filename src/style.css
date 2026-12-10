@@ -172,18 +172,19 @@ body {
   overflow: hidden;
   pointer-events: none;
   font-family: var(--mono);
+  --u: 1cqw; /* set from play.js: a hundredth of the pond's width */
 }
 
 #play .say {
   position: absolute;
   translate: -50% -100%;
   transform-origin: 50% 100%;
-  padding: 0.9cqw 2.4cqw;
+  padding: calc(0.9 * var(--u)) calc(2.4 * var(--u));
   border-radius: 99px;
   background: rgba(8, 14, 16, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #fff3d6;
-  font-size: 2.8cqw;
+  font-size: calc(2.8 * var(--u));
   white-space: nowrap;
   opacity: 0;
   scale: 0.6;
@@ -207,15 +208,35 @@ body {
   position: absolute;
   translate: -50% -50%;
   color: #ff8fb8;
-  font-size: calc(4cqw * var(--s, 1));
+  font-size: calc(4 * var(--u) * var(--s, 1));
   line-height: 1;
-  text-shadow: 0 0 1.4cqw rgba(255, 105, 160, 0.6);
+  text-shadow: 0 0 calc(1.4 * var(--u)) rgba(255, 105, 160, 0.6);
   opacity: 0;
   animation: love 1.7s ease-out forwards;
 }
 
 @keyframes love {
   0% { opacity: 0; transform: translate(0, 0) scale(0.5); }
-  15% { opacity: 1; transform: translate(calc(var(--dx, 0px) * 0.2), -1.5cqw) scale(1.1); }
-  100% { opacity: 0; transform: translate(var(--dx, 0px), -11cqw) scale(0.9); }
+  15% { opacity: 1; transform: translate(calc(var(--dx, 0px) * 0.2), calc(-1.5 * var(--u))) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), calc(-11 * var(--u))) scale(0.9); }
+}
+
+/* ── ocean: fullscreen, the water edge to edge ──────────── */
+#frame.ocean {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+}
+
+#frame.ocean #pond {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#frame.ocean #editor {
+  display: none;
 }

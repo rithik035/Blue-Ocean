@@ -111,6 +111,16 @@ export function createRenderer(canvas, cols, rows) {
     }
   }
 
+  // a new grid size, for the ocean and back
+  function setGrid(c, r) {
+    cols = c;
+    rows = r;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, cells);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.uniform2f(loc('uGrid'), cols, rows);
+  }
+
   function draw(data) {
     resize();
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -121,5 +131,5 @@ export function createRenderer(canvas, cols, rows) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  return { draw };
+  return { draw, setGrid };
 }
